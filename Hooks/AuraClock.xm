@@ -27,11 +27,6 @@
 #import "clockformat.h"
 
 // ===================== 常量 =====================
-// Theos SDK 头文件缺 UIFont/CGFont 桥接声明，这里 forward declare
-@interface UIFont (PrivateBridge)
-+ (UIFont *)fontWithCGFont:(CGFontRef)cgFont size:(CGFloat)size;
-@end
-
 static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.aura.clock.plist";
 static NSString *const kLogPath   = @"/var/mobile/AuraClock.log";
 
@@ -128,7 +123,7 @@ static UIFont *variationFont(CGFloat pointSize, CGFloat wght, CGFloat wdth, CGFl
     if (!gCustomFontPostScriptName.length) {
         return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
     }
-    // 轴值钳位到字体声明范围（axs66.otf：wght 1-1000 / wdth 60-100 / HGHT 100-500 / SOFT 0-100）
+    // 轴值钳位到字体声明范围
     wght = MAX(1.0, MIN(1000.0, wght));
     wdth = MAX(60.0, MIN(100.0, wdth));
     hght = MAX(100.0, MIN(500.0, hght));
@@ -140,29 +135,29 @@ static UIFont *variationFont(CGFloat pointSize, CGFloat wght, CGFloat wdth, CGFl
         @"HGHT": @(hght),
         @"SOFT": @(soft),
     };
+
+    // 方法：直接用 CTFontDescriptor 创建带 variation 的 descriptor，
+    // 然后 toll-free bridge 成 NSFontDescriptor，用 +[UIFont fontWithDescriptor:size:] 创建。
+    // 这是 iOS 7+ 稳定 API，不需要 fontWithCGFont:。
     CTFontDescriptorRef base = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)@{
         (__bridge NSString *)kCTFontNameAttribute: gCustomFontPostScriptName
     });
+    if (!base) return [UIFont fontWithName:gCustomFontPostScriptName size:pointSize];
+
     CTFontDescriptorRef desc = CTFontDescriptorCreateCopyWithAttributes(base,
         (__bridge CFDictionaryRef)@{
             (__bridge NSString *)kCTFontVariationAttribute: variation
         });
-    if (base) CFRelease(base);
-    if (!desc) return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
+    CFRelease(base);
+    if (!desc) return [UIFont fontWithName:gCustomFontPostScriptName size:pointSize];
 
-    CTFontRef ct = CTFontCreateWithFontDescriptor(desc, pointSize, NULL);
+    // toll-free bridge: CTFontDescriptorRef <-> NSFontDescriptor
+    UIFont *result = [UIFont fontWithDescriptor:(__bridge NSFontDescriptor *)desc size:pointSize];
     CFRelease(desc);
-    if (!ct) return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
+    if (result) return result;
 
-    // 通过 CGFont 桥接 CTFont -> UIFont（保留 variation axes）
-    CGFontRef cgFont = CTFontCopyGraphicsFont(ct, NULL);
-    CFRelease(ct);
-    if (cgFont) {
-        UIFont *result = [UIFont fontWithCGFont:cgFont size:pointSize];
-        CGFontRelease(cgFont);
-        if (result) return result;
-    }
-    return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
+    // 兜底：不用 variation，直接用字体名
+    return [UIFont fontWithName:gCustomFontPostScriptName size:pointSize];
 }
 
 // ===================== 全局视图状态 =====================
