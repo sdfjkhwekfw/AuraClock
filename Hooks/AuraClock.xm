@@ -70,12 +70,6 @@ static CGFloat readFloat(NSDictionary *prefs, NSString *key, CGFloat def) {
     return [v doubleValue];
 }
 
-static NSInteger readInt(NSDictionary *prefs, NSString *key, NSInteger def) {
-    id v = prefs[key];
-    if (v == nil || [v isKindOfClass:[NSNull class]]) return def;
-    return [v integerValue];
-}
-
 // 解析染色颜色 hex（"#RRGGBB" 或 "RRGGBB"），alpha 由模糊强度另一路控制。
 static UIColor *parseHexColor(NSString *raw) {
     if (![raw isKindOfClass:[NSString class]] || !raw.length) return [UIColor whiteColor];
