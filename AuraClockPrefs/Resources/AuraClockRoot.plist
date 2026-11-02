@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>title</key>
+	<string>AuraClock</string>
+	<key>defaults</key>
+	<string>com.aura.clock</string>
+	<key>items</key>
+	<array>
+
+		<!-- 总开关 -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>总开关</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>启用 AuraClock</string>
+			<key>key</key><string>Enable</string>
+			<key>default</key><true/>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>label</key><string>隐藏系统时间</string>
+			<key>key</key><string>HideNativeTime</string>
+			<key>default</key><true/>
+			<key>footerText</key><string>关闭后保留系统原生锁屏时间，仅显示本插件大时间的开关。</string>
+		</dict>
+
+		<!-- 字体 -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>可变字体（axs66.otf）</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>字体粗细 wght</string>
+			<key>key</key><string>FontWeight</string>
+			<key>default</key><real>400.0</real>
+			<key>min</key><real>1.0</real>
+			<key>max</key><real>1000.0</real>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>字体宽度 wdth</string>
+			<key>key</key><string>FontWidth</string>
+			<key>default</key><real>100.0</real>
+			<key>min</key><real>60.0</real>
+			<key>max</key><real>100.0</real>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>字体高度 HGHT</string>
+			<key>key</key><string>FontHeight</string>
+			<key>default</key><real>100.0</real>
+			<key>min</key><real>100.0</real>
+			<key>max</key><real>500.0</real>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>柔和度 SOFT</string>
+			<key>key</key><string>FontSoftness</string>
+			<key>default</key><real>70.0</real>
+			<key>min</key><real>0.0</real>
+			<key>max</key><real>100.0</real>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>字体大小倍率</string>
+			<key>key</key><string>FontScale</string>
+			<key>default</key><real>1.0</real>
+			<key>min</key><real>0.5</real>
+			<key>max</key><real>3.0</real>
+		</dict>
+
+		<!-- 视觉 -->
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>视觉效果</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>模糊强度</string>
+			<key>key</key><string>BlurIntensity</string>
+			<key>default</key><real>50.0</real>
+			<key>min</key><real>0.0</real>
+			<key>max</key><real>100.0</real>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSEditTextCell</string>
+			<key>label</key><string>染色颜色</string>
+			<key>key</key><string>TintColor</string>
+			<key>default</key><string>#FFFFFF</string>
+			<key>placeholder</key><string>#RRGGBB，例如 #FFFFFF</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>垂直偏移</string>
+			<key>key</key><string>VertOffset</string>
+			<key>default</key><real>0.0</real>
+			<key>min</key><real>-300.0</real>
+			<key>max</key><real>300.0</real>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSliderCell</string>
+			<key>label</key><string>水平偏移</string>
+			<key>key</key><string>HorizOffset</string>
+			<key>default</key><real>0.0</real>
+			<key>min</key><real>-200.0</real>
+			<key>max</key><real>200.0</real>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>footerText</key><string>修改即时生效，无需 respring。日志：/var/mobile/AuraClock.log</string>
+		</dict>
+	</array>
+</dict>
+</plist>

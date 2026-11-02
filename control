@@ -1,0 +1,9 @@
+Package: com.aura.clock
+Name: AuraClock 磨砂锁屏大时钟
+Version: 1.0.0-1
+Architecture: iphoneos-arm64
+Description: iOS 17 锁屏大时间，磨砂玻璃质感，可变字体（wght/wdth/HGHT），模糊/染色/偏移可调
+Maintainer: aura <aura@example.com>
+Author: aura <aura@example.com>
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000) | ellekit (>= 0.1), preferenceloader
