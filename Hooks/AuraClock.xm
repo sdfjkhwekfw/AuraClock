@@ -27,6 +27,11 @@
 #import "clockformat.h"
 
 // ===================== 常量 =====================
+// Theos SDK 头文件缺 UIFont/CGFont 桥接声明，这里 forward declare
+@interface UIFont (PrivateBridge)
++ (UIFont *)fontWithCGFont:(CGFontRef)cgFont size:(CGFloat)size;
+@end
+
 static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.aura.clock.plist";
 static NSString *const kLogPath   = @"/var/mobile/AuraClock.log";
 
