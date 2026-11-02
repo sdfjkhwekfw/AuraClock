@@ -247,6 +247,7 @@ static void axs_auraclock_applyStyles(void) {
         UIColor *tint = axs_auraclock_color([cfg axs_auraclock_valueForKey:@"tintColor" defaultValue:@"#FFFFFF"]);
 
         CGFloat screenW = [UIScreen mainScreen].bounds.size.width;
+        CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
         CGFloat baseSize = screenW * 0.22 * scale;
 
         UIFont *clockFont = axs_auraclock_variationFont(baseSize, wght, wdth, hght, soft);
