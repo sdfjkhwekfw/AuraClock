@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #import <CoreText/CoreText.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -17,6 +18,29 @@ static void axs_auraclock_log(NSString *msg) {
     NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:kLogPath];
     if (fh) { [fh seekToEndOfFile]; [fh writeData:data]; }
     else { [data writeToFile:kLogPath atomically:YES]; }
+}
+
+// ===================== 偏好读取辅助 =====================
+static CGFloat axs_auraclock_float(AxsAuraClockConfig *cfg, NSString *key, CGFloat def) {
+    id v = [cfg axs_auraclock_valueForKey:key defaultValue:@(def)];
+    if ([v isKindOfClass:[NSNumber class]]) return [v doubleValue];
+    return def;
+}
+
+static BOOL axs_auraclock_bool(AxsAuraClockConfig *cfg, NSString *key, BOOL def) {
+    id v = [cfg axs_auraclock_valueForKey:key defaultValue:@(def)];
+    if ([v isKindOfClass:[NSNumber class]]) return [v boolValue];
+    return def;
+}
+
+static UIColor *axs_auraclock_color(NSString *raw) {
+    if (![raw isKindOfClass:[NSString class]] || !raw.length) return [UIColor whiteColor];
+    raw = [[raw stringByReplacingOccurrencesOfString:@"#" withString:@""]
+        stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].uppercaseString;
+    if (raw.length != 6) return [UIColor whiteColor];
+    unsigned int v = 0;
+    if (![[NSScanner scannerWithString:raw] scanHexInt:&v]) return [UIColor whiteColor];
+    return [UIColor colorWithRed:((v>>16)&0xFF)/255.0 green:((v>>8)&0xFF)/255.0 blue:(v&0xFF)/255.0 alpha:1.0];
 }
 
 // ===================== 字体注册与可变轴 =====================
@@ -56,7 +80,6 @@ static void axs_auraclock_registerFonts(void) {
     }
 }
 
-// 用可变轴创建 UIFont；iOS 17 兼容写法：CTFontDescriptor toll-free bridge 到 NSFontDescriptor
 static UIFont *axs_auraclock_variationFont(CGFloat pointSize, CGFloat wght, CGFloat wdth, CGFloat hght, CGFloat soft) {
     if (!gFontPostScriptName.length) {
         return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
@@ -94,31 +117,41 @@ static UIView           *gContainer = nil;
 static UIVisualEffectView *gBlurView  = nil;
 static UILabel          *gMaskLabel  = nil;
 static UILabel          *gHourLabel  = nil;
+static UIView           *gAnchorView = nil;
 static BOOL              gLockVisible = NO;
 static dispatch_source_t gTimer = nil;
 static NSInteger         gLastMinute = -1;
+static NSInteger         gDiagRound = 0;
 
-// ===================== 偏好读取辅助 =====================
-static CGFloat axs_auraclock_float(AxsAuraClockConfig *cfg, NSString *key, CGFloat def) {
-    id v = [cfg axs_auraclock_valueForKey:key defaultValue:@(def)];
-    if ([v isKindOfClass:[NSNumber class]]) return [v doubleValue];
-    return def;
+// ===================== 文本识别 =====================
+static BOOL axs_auraclock_matchesTimeText(NSString *s) {
+    if (!s.length) return NO;
+    NSPredicate *p = [NSPredicate predicateWithFormat:@"SELF MATCHES %@", @"^\\d{1,2}:\\d{2}$"];
+    return [p evaluateWithObject:s];
 }
 
-static BOOL axs_auraclock_bool(AxsAuraClockConfig *cfg, NSString *key, BOOL def) {
-    id v = [cfg axs_auraclock_valueForKey:key defaultValue:@(def)];
-    if ([v isKindOfClass:[NSNumber class]]) return [v boolValue];
-    return def;
+static NSString *axs_auraclock_labelText(UILabel *lab) {
+    if (lab.text.length) return lab.text;
+    return lab.attributedText.string;
 }
 
-static UIColor *axs_auraclock_color(NSString *raw) {
-    if (![raw isKindOfClass:[NSString class]] || !raw.length) return [UIColor whiteColor];
-    raw = [[raw stringByReplacingOccurrencesOfString:@"#" withString:@""]
-        stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].uppercaseString;
-    if (raw.length != 6) return [UIColor whiteColor];
-    unsigned int v = 0;
-    if (![[NSScanner scannerWithString:raw] scanHexInt:&v]) return [UIColor whiteColor];
-    return [UIColor colorWithRed:((v>>16)&0xFF)/255.0 green:((v>>8)&0xFF)/255.0 blue:(v&0xFF)/255.0 alpha:1.0];
+static NSString *axs_auraclock_viewPath(UIView *v) {
+    NSMutableArray *parts = [NSMutableArray array];
+    UIView *cur = v;
+    while (cur) {
+        [parts insertObject:NSStringFromClass([cur class]) atIndex:0];
+        cur = cur.superview;
+    }
+    return [parts componentsJoinedByString:@" > "];
+}
+
+static BOOL axs_auraclock_isStatusBarOrSwitcher(UIView *v) {
+    NSString *cls = NSStringFromClass([v class]);
+    if ([cls containsString:@"StatusBar"]) return YES;
+    if ([axs_auraclock_viewPath(v) containsString:@"StatusBar"]) return YES;
+    UIWindow *win = v.window;
+    if (win && [NSStringFromClass([win class]) containsString:@"Switcher"]) return YES;
+    return NO;
 }
 
 // ===================== 时间文本 =====================
@@ -130,7 +163,7 @@ static NSString *axs_auraclock_timeString(void) {
     return [f stringFromDate:[NSDate date]];
 }
 
-// ===================== 锚点查找 =====================
+// ===================== 窗口收集 =====================
 static NSMutableSet *axs_auraclock_collectWindows(void) {
     UIApplication *app = [UIApplication sharedApplication];
     NSMutableSet *windows = [NSMutableSet set];
@@ -140,37 +173,115 @@ static NSMutableSet *axs_auraclock_collectWindows(void) {
     return windows;
 }
 
-static UIView *axs_auraclock_findAnchor(void) {
-    // 遍历所有窗口找 CoverSheet 窗口
+static UIWindow *axs_auraclock_bestDisplayWindow(void) {
+    UIWindow *best = nil;
+    for (UIWindow *w in axs_auraclock_collectWindows()) {
+        if (w.isHidden) continue;
+        if (!best || w.bounds.size.height > best.bounds.size.height) best = w;
+    }
+    return best;
+}
+
+// ===================== 锚点查找（基于时间标签，而非类名） =====================
+static UIView *axs_auraclock_fullscreenAncestor(UIView *label) {
+    CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
+    UIView *node = label;
+    while (node.superview) {
+        node = node.superview;
+        if (node.bounds.size.height >= screenH * 0.75) return node;
+    }
+    return label.superview;
+}
+
+static UIView *axs_auraclock_visibleAnchor(UIView *anchor) {
+    CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
+    UIView *node = anchor;
+    while (node) {
+        if (!node.isHidden && node.bounds.size.height >= screenH * 0.50) return node;
+        node = node.superview;
+    }
+    return anchor;
+}
+
+static NSArray *axs_auraclock_superviewChain(UIView *label) {
+    NSMutableArray *chain = [NSMutableArray array];
+    UIView *node = label.superview;
+    while (node) { [chain addObject:node]; node = node.superview; }
+    return chain;
+}
+
+static UIView *axs_auraclock_commonAncestor(NSArray *chains) {
+    if (chains.count == 0) return nil;
+    if (chains.count == 1) return chains[0].firstObject;
+    NSUInteger minLen = NSNotFound;
+    for (NSArray *c in chains) minLen = MIN(minLen, c.count);
+    UIView *common = nil;
+    for (NSUInteger i = 0; i < minLen; i++) {
+        UIView *ref = chains[0][i];
+        BOOL same = YES;
+        for (NSArray *c in chains) { if (c[i] != ref) { same = NO; break; } }
+        if (!same) break;
+        common = ref;
+    }
+    return common;
+}
+
+static UIView *axs_auraclock_findNativeAnchor(void) {
+    NSMutableArray *chains = [NSMutableArray array];
+    UIView *timeLabel = nil;
+    BOOL diag = (gDiagRound < 10);
+    CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
+
     for (UIWindow *win in axs_auraclock_collectWindows()) {
-        if (![NSStringFromClass([win class]) containsString:@"CoverSheet"]) continue;
         NSMutableArray *stack = [NSMutableArray arrayWithObject:win];
         while (stack.count) {
             UIView *v = stack.lastObject; [stack removeLastObject];
-            // 找 CSProminentDisplayView
-            if ([NSStringFromClass([v class]) isEqualToString:@"CSProminentDisplayView"]) {
-                return v;
+            if ([v isKindOfClass:[UILabel class]]) {
+                NSString *text = axs_auraclock_labelText((UILabel *)v);
+                if (axs_auraclock_matchesTimeText(text)) {
+                    [chains addObject:axs_auraclock_superviewChain(v)];
+                    if (!timeLabel) timeLabel = v;
+                    if (diag) {
+                        axs_auraclock_log([NSString stringWithFormat:
+                            @"[ANCHOR-DIAG] text=%@ label=%@ directParent=%@",
+                            text, NSStringFromClass([v class]),
+                            NSStringFromClass([v.superview class])]);
+                    }
+                }
             }
             for (UIView *sub in v.subviews) [stack addObject:sub];
         }
     }
-    // 兜底：找最大窗口
-    UIView *best = nil;
-    CGFloat bestH = 0;
-    for (UIWindow *w in axs_auraclock_collectWindows()) {
-        if (w.isHidden) continue;
-        if (w.bounds.size.height > bestH) { bestH = w.bounds.size.height; best = w; }
+
+    UIView *common = axs_auraclock_commonAncestor(chains);
+    UIView *anchor = nil;
+    if (common && common.bounds.size.height >= screenH * 0.50) {
+        anchor = common;
+    } else if (timeLabel) {
+        anchor = axs_auraclock_fullscreenAncestor(timeLabel);
     }
-    return best;
+    if (anchor) anchor = axs_auraclock_visibleAnchor(anchor);
+
+    if (anchor) {
+        axs_auraclock_log([NSString stringWithFormat:
+            @"[ANCHOR-CHOICE] anchor=%@ window=%@ bounds=%@",
+            NSStringFromClass([anchor class]),
+            NSStringFromClass([anchor.window class]),
+            NSStringFromCGRect(anchor.bounds)]);
+    }
+    return anchor;
 }
 
 // ===================== 容器创建 =====================
 static void axs_auraclock_ensureContainer(void) {
     if (gContainer) return;
 
-    UIView *anchor = axs_auraclock_findAnchor();
-    if (!anchor) { axs_auraclock_log(@"[ERR] 找不到锚点"); return; }
+    UIView *anchor = axs_auraclock_findNativeAnchor();
+    BOOL fellBackToWindow = NO;
+    if (!anchor) { anchor = axs_auraclock_bestDisplayWindow(); fellBackToWindow = YES; }
+    if (!anchor) { axs_auraclock_log(@"[ERR] 找不到挂载锚点"); return; }
 
+    gAnchorView = anchor;
     gContainer = [[UIView alloc] initWithFrame:[UIScreen mainScreen].bounds];
     gContainer.backgroundColor = [UIColor clearColor];
     gContainer.userInteractionEnabled = NO;
@@ -178,7 +289,6 @@ static void axs_auraclock_ensureContainer(void) {
     gContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [anchor addSubview:gContainer];
 
-    // 全屏磨砂玻璃层，被 maskLabel 裁成文字形状
     UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
     gBlurView = [[UIVisualEffectView alloc] initWithFrame:gContainer.bounds];
     gBlurView.effect = blur;
@@ -187,25 +297,125 @@ static void axs_auraclock_ensureContainer(void) {
     gBlurView.alpha = 0;
     [gContainer addSubview:gBlurView];
 
-    // 文字 mask：白色文字 = 显示模糊
     gMaskLabel = [[UILabel alloc] init];
     gMaskLabel.backgroundColor = [UIColor clearColor];
     gMaskLabel.textColor = [UIColor whiteColor];
     gMaskLabel.textAlignment = NSTextAlignmentCenter;
     gMaskLabel.numberOfLines = 1;
+    gMaskLabel.adjustsFontSizeToFitWidth = NO;
     gBlurView.maskView = gMaskLabel;
 
-    // 大时间染色文字（叠在模糊层上）
     gHourLabel = [[UILabel alloc] init];
     gHourLabel.backgroundColor = [UIColor clearColor];
     gHourLabel.textColor = [UIColor whiteColor];
+    gHourLabel.adjustsFontSizeToFitWidth = NO;
     gHourLabel.textAlignment = NSTextAlignmentCenter;
     gHourLabel.numberOfLines = 1;
     gHourLabel.userInteractionEnabled = NO;
     [gContainer addSubview:gHourLabel];
 
-    axs_auraclock_log([NSString stringWithFormat:@"[OK] 锚点=%@ bounds=%@",
-        NSStringFromClass([anchor class]), NSStringFromCGRect(anchor.bounds)]);
+    axs_auraclock_log([NSString stringWithFormat:
+        @"[OK]%s anchor=%@ window=%@ bounds=%@",
+        fellBackToWindow ? " [FALLBACK-WINDOW]" : "",
+        NSStringFromClass([anchor class]),
+        NSStringFromClass([anchor.window class]),
+        NSStringFromCGRect(anchor.bounds)]);
+}
+
+static void axs_auraclock_relinkIfNeeded(void) {
+    if (!gContainer) return;
+    if (gContainer.window) return;
+
+    UIView *anchor = axs_auraclock_findNativeAnchor();
+    BOOL fellBackToWindow = NO;
+    if (!anchor) { anchor = axs_auraclock_bestDisplayWindow(); fellBackToWindow = YES; }
+    if (!anchor) return;
+
+    gAnchorView = anchor;
+    gContainer.frame = [UIScreen mainScreen].bounds;
+    gContainer.clipsToBounds = NO;
+    [anchor addSubview:gContainer];
+    axs_auraclock_log([NSString stringWithFormat:
+        @"[RELINK]%s anchor=%@",
+        fellBackToWindow ? " [FALLBACK-WINDOW]" : "",
+        NSStringFromClass([anchor class])]);
+}
+
+// ===================== 原生时间隐藏（遍历视图树） =====================
+static void *kATimeHiddenKey = &kATimeHiddenKey;
+
+static void axs_auraclock_restoreNativeTime(void) {
+    for (UIWindow *win in axs_auraclock_collectWindows()) {
+        if (![NSStringFromClass([win class]) containsString:@"CoverSheet"]) continue;
+        NSMutableArray *stack = [NSMutableArray arrayWithObject:win];
+        while (stack.count) {
+            UIView *v = stack.lastObject; [stack removeLastObject];
+            if (axs_auraclock_isStatusBarOrSwitcher(v)) {
+                for (UIView *sub in v.subviews) [stack addObject:sub];
+                continue;
+            }
+            if ([v isKindOfClass:[UILabel class]]) {
+                UILabel *lab = (UILabel *)v;
+                NSString *text = axs_auraclock_labelText(lab);
+                UIWindow *labWin = lab.window;
+                CGPoint originInWindow = labWin ? [lab convertPoint:CGPointZero toView:labWin] : lab.frame.origin;
+                BOOL inStatusBar = (originInWindow.y < 50);
+                BOOL marked = (objc_getAssociatedObject(lab, kATimeHiddenKey) != nil);
+                if (!inStatusBar && lab.isHidden && (marked || axs_auraclock_matchesTimeText(text))) {
+                    lab.hidden = NO;
+                    if (marked) objc_setAssociatedObject(lab, kATimeHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                }
+            }
+            for (UIView *sub in v.subviews) [stack addObject:sub];
+        }
+    }
+}
+
+static void axs_auraclock_dumpAndHideNative(void) {
+    AxsAuraClockConfig *cfg = [AxsAuraClockConfig axs_auraclock_shared];
+    if (![cfg axs_auraclock_isEnabled] || !axs_auraclock_bool(cfg, @"hideNativeTime", YES)) return;
+    BOOL diag = (gDiagRound < 10);
+    int hidden = 0;
+
+    for (UIWindow *win in axs_auraclock_collectWindows()) {
+        if (![NSStringFromClass([win class]) containsString:@"CoverSheet"]) continue;
+        NSMutableArray *stack = [NSMutableArray arrayWithObject:win];
+        while (stack.count) {
+            UIView *v = stack.lastObject; [stack removeLastObject];
+
+            if (v == gContainer || v == gHourLabel || v == gBlurView || v == gMaskLabel) continue;
+            if (axs_auraclock_isStatusBarOrSwitcher(v)) {
+                for (UIView *sub in v.subviews) [stack addObject:sub];
+                continue;
+            }
+            if (![v isKindOfClass:[UILabel class]]) {
+                for (UIView *sub in v.subviews) [stack addObject:sub];
+                continue;
+            }
+
+            UILabel *lab = (UILabel *)v;
+            NSString *text = axs_auraclock_labelText(lab);
+            UIWindow *labWin = lab.window;
+            CGPoint originInWindow = labWin ? [lab convertPoint:CGPointZero toView:labWin] : lab.frame.origin;
+            BOOL inStatusBar = (originInWindow.y < 50);
+            BOOL hitTime = !inStatusBar && axs_auraclock_matchesTimeText(text);
+
+            if (diag && hitTime) {
+                axs_auraclock_log([NSString stringWithFormat:
+                    @"[DIAG] text=%@ frame=%@ font=%@",
+                    text, NSStringFromCGRect(lab.frame), lab.font.description]);
+            }
+            if (hitTime && !lab.isHidden) {
+                objc_setAssociatedObject(lab, kATimeHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                lab.hidden = YES;
+                hidden++;
+            }
+
+            for (UIView *sub in v.subviews) [stack addObject:sub];
+        }
+    }
+    if (hidden > 0) axs_auraclock_log([NSString stringWithFormat:@"[SWEEP] hidden=%d", hidden]);
+    if (diag) gDiagRound++;
 }
 
 // ===================== 样式应用 =====================
@@ -219,11 +429,13 @@ static void axs_auraclock_applyStyles(void) {
         AxsAuraClockConfig *cfg = [AxsAuraClockConfig axs_auraclock_shared];
         if (![cfg axs_auraclock_isEnabled]) {
             gContainer.hidden = YES;
+            axs_auraclock_restoreNativeTime();
             return;
         }
 
         if (!gFontPostScriptName) axs_auraclock_registerFonts();
         axs_auraclock_ensureContainer();
+        axs_auraclock_relinkIfNeeded();
         if (!gContainer) return;
 
         gContainer.hidden = NO;
@@ -233,6 +445,7 @@ static void axs_auraclock_applyStyles(void) {
         if (!hideNative) {
             gHourLabel.hidden = YES;
             gBlurView.hidden = YES;
+            axs_auraclock_restoreNativeTime();
             return;
         }
 
@@ -248,6 +461,7 @@ static void axs_auraclock_applyStyles(void) {
 
         CGFloat screenW = [UIScreen mainScreen].bounds.size.width;
         CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
+        CGFloat containerW = gContainer.bounds.size.width;
         CGFloat baseSize = screenW * 0.22 * scale;
 
         UIFont *clockFont = axs_auraclock_variationFont(baseSize, wght, wdth, hght, soft);
@@ -260,16 +474,21 @@ static void axs_auraclock_applyStyles(void) {
         CGFloat centerX = screenW / 2.0 + hOff;
         CGFloat centerY = screenH * 0.30 + vOff;
 
-        CGSize textSize = [gHourLabel sizeThatFits:CGSizeMake(screenW * 2, baseSize * 2)];
-        CGRect textRect = CGRectMake(0, centerY - textSize.height / 2.0, screenW, textSize.height);
+        CGSize textSize = [gHourLabel sizeThatFits:CGSizeMake(containerW * 2, baseSize * 2)];
+        CGRect textRect = CGRectMake(0, centerY - textSize.height / 2.0, containerW, textSize.height);
         gHourLabel.frame = textRect;
+        gHourLabel.textAlignment = NSTextAlignmentCenter;
         gHourLabel.center = CGPointMake(centerX, centerY);
+
         gMaskLabel.frame = textRect;
+        gMaskLabel.textAlignment = NSTextAlignmentCenter;
         gMaskLabel.center = CGPointMake(centerX, centerY);
 
         gBlurView.frame = gContainer.bounds;
         gBlurView.alpha = blurIntensity / 100.0;
         gBlurView.hidden = (blurIntensity <= 0.5);
+
+        axs_auraclock_dumpAndHideNative();
 
         axs_auraclock_log([NSString stringWithFormat:
             @"[STYLE] wght=%.0f wdth=%.0f hght=%.0f soft=%.0f scale=%.2f blur=%.0f size=%.0f",
@@ -283,15 +502,18 @@ static void axs_auraclock_applyStyles(void) {
 static void axs_auraclock_startTimer(void) {
     if (gTimer || !gLockVisible) return;
     gTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(gTimer, dispatch_time(DISPATCH_TIME_NOW, 1.0 * NSEC_PER_SEC),
-                             1.0 * NSEC_PER_SEC, NSEC_PER_SEC / 10);
+    dispatch_source_set_timer(gTimer,
+                             dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_MSEC),
+                             120 * NSEC_PER_MSEC, NSEC_PER_SEC / 10);
     dispatch_source_set_event_handler(gTimer, ^{
         if (!gLockVisible) return;
-        NSInteger minute = [[NSCalendar currentCalendar] component:NSCalendarUnitMinute fromDate:[NSDate date]];
+        NSCalendar *cal = [NSCalendar currentCalendar];
+        NSInteger minute = [cal component:NSCalendarUnitMinute fromDate:[NSDate date]];
         if (minute != gLastMinute) {
             gLastMinute = minute;
             gHourLabel.text = axs_auraclock_timeString();
             gMaskLabel.text = axs_auraclock_timeString();
+            axs_auraclock_dumpAndHideNative();
         }
     });
     dispatch_resume(gTimer);
@@ -308,6 +530,7 @@ static void axs_auraclock_lockDidAppear(NSString *source) {
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             axs_auraclock_applyStyles();
+            axs_auraclock_dumpAndHideNative();
             axs_auraclock_startTimer();
         } @catch (NSException *e) {
             axs_auraclock_log([NSString stringWithFormat:@"[APPEAR-ERR] %@", e]);
@@ -318,13 +541,16 @@ static void axs_auraclock_lockDidAppear(NSString *source) {
 static void axs_auraclock_lockDidDisappear(NSString *source) {
     gLockVisible = NO;
     axs_auraclock_log([NSString stringWithFormat:@"[DISAPPEAR] %@", source]);
-    dispatch_async(dispatch_get_main_queue(), ^{ axs_auraclock_stopTimer(); });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        axs_auraclock_stopTimer();
+        gContainer.hidden = YES;
+    });
 }
 
 // ===================== 原生时间隐藏（运行时 swizzle，类不存在不 crash） =====================
 static void axs_auraclock_swizzleTimeView(void) {
     Class cls = objc_getClass("CSProminentTimeView");
-    if (!cls) { axs_auraclock_log(@"[SWIZZLE] CSProminentTimeView 不存在"); return; }
+    if (!cls) { axs_auraclock_log(@"[SWIZZLE] CSProminentTimeView 不存在，跳过"); return; }
 
     SEL setHiddenSel = @selector(setHidden:);
     Method m = class_getInstanceMethod(cls, setHiddenSel);
@@ -348,7 +574,7 @@ static void axs_auraclock_swizzleTimeView(void) {
 // ===================== 加载入口 =====================
 %ctor {
     @autoreleasepool {
-        axs_auraclock_log(@"AuraClock 加载 (iOS17 nathanlr rootless)");
+        axs_auraclock_log(@"AuraClock 加载 (iOS17 nathanlr rootless v2)");
         [AxsAuraClockConfig axs_auraclock_shared];
 
         // 偏好变更通知
@@ -357,8 +583,8 @@ static void axs_auraclock_swizzleTimeView(void) {
             axs_auraclock_applyStyles();
         }];
 
-        // 延迟注册字体和 swizzle（等 SpringBoard 加载完毕）
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1.5 * NSEC_PER_SEC),
+        // 延迟注册字体和 swizzle
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2.0 * NSEC_PER_SEC),
                        dispatch_get_main_queue(), ^{
             @try {
                 axs_auraclock_registerFonts();
@@ -371,7 +597,8 @@ static void axs_auraclock_swizzleTimeView(void) {
         // 锁屏出现通知
         for (NSString *n in @[@"SBLockScreenViewDidAppearNotification",
                               @"SBDashBoardViewPresentedNotification",
-                              @"SBFLockScreenPresentedNotification"]) {
+                              @"SBFLockScreenPresentedNotification",
+                              @"SBLockScreenDidAppearNotification"]) {
             [[NSNotificationCenter defaultCenter] addObserverForName:n object:nil
                 queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
                 axs_auraclock_lockDidAppear(n);
@@ -379,18 +606,19 @@ static void axs_auraclock_swizzleTimeView(void) {
         }
         for (NSString *n in @[@"SBLockScreenViewDidDisappearNotification",
                               @"SBDashBoardViewDismissedNotification",
-                              @"SBFLockScreenDismissedNotification"]) {
+                              @"SBFLockScreenDismissedNotification",
+                              @"SBLockScreenDidDisappearNotification"]) {
             [[NSNotificationCenter defaultCenter] addObserverForName:n object:nil
                 queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
                 axs_auraclock_lockDidDisappear(n);
             }];
         }
 
-        // 开机兜底：定时检查锁屏
-        for (NSNumber *d in @[@2.0, @4.0, @8.0]) {
+        // 开机兜底
+        for (NSNumber *d in @[@1.0, @2.5, @5.0, @9.0]) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, d.doubleValue * NSEC_PER_SEC),
                            dispatch_get_main_queue(), ^{
-                axs_auraclock_lockDidAppear([NSString stringWithFormat:@"boot-%@s", d]);
+                axs_auraclock_lockDidAppear([NSString stringWithFormat:@"boot-%.1fs", d.doubleValue]);
             });
         }
     }
