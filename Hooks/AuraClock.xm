@@ -450,8 +450,57 @@ static void refreshTexts(void) {
     if (gMaskLabel) gMaskLabel.text = text;
 }
 
-// ===================== 原生时间隐藏（双保险之一） =====================
+// ===================== 原生时间隐藏（动态 swizzle，类不存在不 crash） =====================
 static void *kATimeHiddenKey = &kATimeHiddenKey;
+
+static BOOL gTimeRestoring = NO;
+
+static void swizzleProminentTimeView(void) {
+    Class cls = objc_getClass("CSProminentTimeView");
+    if (!cls) { writeLog(@"[SWIZZLE] CSProminentTimeView 不存在，跳过 hook"); return; }
+
+    // 备份原始 setHidden:
+    SEL origSel = @selector(setHidden:);
+    Method origMethod = class_getInstanceMethod(cls, origSel);
+    if (!origMethod) { writeLog(@"[SWIZZLE] CSProminentTimeView 无 setHidden:"); return; }
+    IMP origImp = method_getImplementation(origMethod);
+
+    // 替换 setHidden:
+    IMP newImp = imp_implementationWithBlock(^(id _self, BOOL hidden) {
+        if (gPrefEnabled && gHideNativeTime) {
+            ((void(*)(id, SEL, BOOL))origImp)(_self, origSel, YES);
+        } else {
+            if (!gTimeRestoring) {
+                gTimeRestoring = YES;
+                if ([(UIView *)_self isHidden]) ((void(*)(id, SEL, BOOL))origImp)(_self, origSel, NO);
+                gTimeRestoring = NO;
+            }
+            ((void(*)(id, SEL, BOOL))origImp)(_self, origSel, hidden);
+        }
+    });
+    method_setImplementation(origMethod, newImp);
+
+    // 替换 layoutSubviews
+    SEL layoutSel = @selector(layoutSubviews);
+    Method layoutMethod = class_getInstanceMethod(cls, layoutSel);
+    if (layoutMethod) {
+        IMP layoutOrigImp = method_getImplementation(layoutMethod);
+        IMP layoutNewImp = imp_implementationWithBlock(^(id _self) {
+            ((void(*)(id, SEL))layoutOrigImp)(_self, layoutSel);
+            if (gPrefEnabled && gHideNativeTime) {
+                ((void(*)(id, SEL, BOOL))origImp)(_self, origSel, YES);
+            } else if (gPrefEnabled && !gTimeRestoring) {
+                if ([(UIView *)_self isHidden]) {
+                    gTimeRestoring = YES;
+                    ((void(*)(id, SEL, BOOL))origImp)(_self, origSel, NO);
+                    gTimeRestoring = NO;
+                }
+            }
+        });
+        method_setImplementation(layoutMethod, layoutNewImp);
+    }
+    writeLog(@"[SWIZZLE] CSProminentTimeView 已 swizzle");
+}
 
 static void dumpAndHideNative(void) {
     if (!gPrefEnabled || !gHideNativeTime) return;
@@ -648,15 +697,23 @@ static void stopTimer(void) {
 
 // ===================== 锁屏状态 =====================
 static void lockScreenDidAppear(NSString *source) {
-    BOOL wasHidden = !gLockVisible;
-    gLockVisible = YES;
-    writeLog([NSString stringWithFormat:@"[APPEAR] source=%@%s", source, wasHidden ? " (was hidden)" : ""]);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        applyStyles();
-        dumpAndHideNative();
-        refreshTexts();
-        startTimerIfNeeded();
-    });
+    @try {
+        BOOL wasHidden = !gLockVisible;
+        gLockVisible = YES;
+        writeLog([NSString stringWithFormat:@"[APPEAR] source=%@%s", source, wasHidden ? " (was hidden)" : ""]);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @try {
+                applyStyles();
+                dumpAndHideNative();
+                refreshTexts();
+                startTimerIfNeeded();
+            } @catch (NSException *e) {
+                writeLog([NSString stringWithFormat:@"[APPEAR-ERR] %@", e]);
+            }
+        });
+    } @catch (NSException *e) {
+        writeLog([NSString stringWithFormat:@"[APPEAR-EXT-ERR] %@", e]);
+    }
 }
 
 static void lockScreenDidDisappear(NSString *source) {
@@ -678,36 +735,19 @@ static void prefsChanged(CFNotificationCenterRef center, void *observer, CFStrin
     });
 }
 
-// ===================== hook：原生时间容器强制隐藏（双保险之二） =====================
-%hook CSProminentTimeView
-static BOOL gTimeRestoring = NO;
-- (void)setHidden:(BOOL)hidden {
-    if (gPrefEnabled && gHideNativeTime) {
-        %orig(YES);
-    } else {
-        if (!gTimeRestoring) {
-            gTimeRestoring = YES;
-            if ([(UIView *)self isHidden]) [(UIView *)self setHidden:NO];
-            gTimeRestoring = NO;
-        }
-        %orig(hidden);
-    }
-}
-- (void)layoutSubviews {
-    %orig;
-    if (gPrefEnabled && gHideNativeTime) {
-        [(UIView *)self setHidden:YES];
-    } else if (gPrefEnabled && !gTimeRestoring) {
-        if ([(UIView *)self isHidden]) { gTimeRestoring = YES; [(UIView *)self setHidden:NO]; gTimeRestoring = NO; }
-    }
-}
-%end
-
 // ===================== 加载入口 =====================
 %ctor {
     writeLog(@"AuraClock 加载 (iOS17 nathanlr rootless)");
     @autoreleasepool {
-        dispatch_async(dispatch_get_main_queue(), ^{ registerCustomFonts(); });
+        @try {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                @try { registerCustomFonts(); } @catch (NSException *e) { writeLog([NSString stringWithFormat:@"[FONT-ERR] %@", e]); }
+            });
+            // 动态 swizzle CSProminentTimeView（类不存在不 crash）
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2.0 * NSEC_PER_SEC),
+                           dispatch_get_main_queue(), ^{
+                @try { swizzleProminentTimeView(); } @catch (NSException *e) { writeLog([NSString stringWithFormat:@"[SWIZZLE-ERR] %@", e]); }
+            });
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
                                          NULL, &prefsChanged,
                                          (__bridge CFStringRef)kPrefsChangedNotification,
