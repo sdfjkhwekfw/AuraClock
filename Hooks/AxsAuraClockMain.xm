@@ -114,8 +114,6 @@ static UIFont *axs_auraclock_variationFont(CGFloat pointSize, CGFloat wght, CGFl
 
 // ===================== 视图状态 =====================
 static UIView           *gContainer = nil;
-static UIVisualEffectView *gBlurView  = nil;
-static UILabel          *gMaskLabel  = nil;
 static UILabel          *gHourLabel  = nil;
 static UIView           *gAnchorView = nil;
 static BOOL              gLockVisible = NO;
@@ -293,22 +291,7 @@ static void axs_auraclock_ensureContainer(void) {
     gContainer.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [anchor addSubview:gContainer];
 
-    UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleDark];
-    gBlurView = [[UIVisualEffectView alloc] initWithFrame:gContainer.bounds];
-    gBlurView.effect = blur;
-    gBlurView.userInteractionEnabled = NO;
-    gBlurView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    gBlurView.alpha = 0;
-    [gContainer addSubview:gBlurView];
-
-    gMaskLabel = [[UILabel alloc] init];
-    gMaskLabel.backgroundColor = [UIColor clearColor];
-    gMaskLabel.textColor = [UIColor whiteColor];
-    gMaskLabel.textAlignment = NSTextAlignmentCenter;
-    gMaskLabel.numberOfLines = 1;
-    gMaskLabel.adjustsFontSizeToFitWidth = NO;
-    gBlurView.maskView = gMaskLabel;
-
+    // 先只显示文字，不做毛玻璃，避免全屏 UIVisualEffectView 拦截触摸
     gHourLabel = [[UILabel alloc] init];
     gHourLabel.backgroundColor = [UIColor clearColor];
     gHourLabel.textColor = [UIColor whiteColor];
@@ -387,7 +370,7 @@ static void axs_auraclock_dumpAndHideNative(void) {
         while (stack.count) {
             UIView *v = stack.lastObject; [stack removeLastObject];
 
-            if (v == gContainer || v == gHourLabel || v == gBlurView || v == gMaskLabel) continue;
+            if (v == gContainer || v == gHourLabel) continue;
             if (axs_auraclock_isStatusBarOrSwitcher(v)) {
                 for (UIView *sub in v.subviews) [stack addObject:sub];
                 continue;
@@ -448,7 +431,6 @@ static void axs_auraclock_applyStyles(void) {
         BOOL hideNative = axs_auraclock_bool(cfg, @"hideNativeTime", YES);
         if (!hideNative) {
             gHourLabel.hidden = YES;
-            gBlurView.hidden = YES;
             axs_auraclock_restoreNativeTime();
             return;
         }
@@ -458,7 +440,6 @@ static void axs_auraclock_applyStyles(void) {
         CGFloat hght = axs_auraclock_float(cfg, @"fontHeight", 100);
         CGFloat soft = axs_auraclock_float(cfg, @"fontSoftness", 70);
         CGFloat scale = axs_auraclock_float(cfg, @"fontScale", 1.0);
-        CGFloat blurIntensity = axs_auraclock_float(cfg, @"blurIntensity", 50);
         CGFloat vOff = axs_auraclock_float(cfg, @"vertOffset", 0);
         CGFloat hOff = axs_auraclock_float(cfg, @"horizOffset", 0);
         UIColor *tint = axs_auraclock_color([cfg axs_auraclock_valueForKey:@"tintColor" defaultValue:@"#FFFFFF"]);
@@ -472,8 +453,6 @@ static void axs_auraclock_applyStyles(void) {
         gHourLabel.font = clockFont;
         gHourLabel.textColor = tint;
         gHourLabel.text = axs_auraclock_timeString();
-        gMaskLabel.font = clockFont;
-        gMaskLabel.text = axs_auraclock_timeString();
 
         CGFloat centerX = screenW / 2.0 + hOff;
         CGFloat centerY = screenH * 0.30 + vOff;
@@ -484,19 +463,11 @@ static void axs_auraclock_applyStyles(void) {
         gHourLabel.textAlignment = NSTextAlignmentCenter;
         gHourLabel.center = CGPointMake(centerX, centerY);
 
-        gMaskLabel.frame = textRect;
-        gMaskLabel.textAlignment = NSTextAlignmentCenter;
-        gMaskLabel.center = CGPointMake(centerX, centerY);
-
-        gBlurView.frame = gContainer.bounds;
-        gBlurView.alpha = blurIntensity / 100.0;
-        gBlurView.hidden = (blurIntensity <= 0.5);
-
         axs_auraclock_dumpAndHideNative();
 
         axs_auraclock_log([NSString stringWithFormat:
-            @"[STYLE] wght=%.0f wdth=%.0f hght=%.0f soft=%.0f scale=%.2f blur=%.0f size=%.0f",
-            wght, wdth, hght, soft, scale, blurIntensity, baseSize]);
+            @"[STYLE] wght=%.0f wdth=%.0f hght=%.0f soft=%.0f scale=%.2f size=%.0f",
+            wght, wdth, hght, soft, scale, baseSize]);
     } @catch (NSException *e) {
         axs_auraclock_log([NSString stringWithFormat:@"[STYLE-ERR] %@", e]);
     }
@@ -516,7 +487,6 @@ static void axs_auraclock_startTimer(void) {
         if (minute != gLastMinute) {
             gLastMinute = minute;
             gHourLabel.text = axs_auraclock_timeString();
-            gMaskLabel.text = axs_auraclock_timeString();
             axs_auraclock_dumpAndHideNative();
         }
     });
