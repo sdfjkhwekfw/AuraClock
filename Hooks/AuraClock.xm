@@ -152,7 +152,7 @@ static UIFont *variationFont(CGFloat pointSize, CGFloat wght, CGFloat wdth, CGFl
     if (!desc) return [UIFont fontWithName:gCustomFontPostScriptName size:pointSize];
 
     // toll-free bridge: CTFontDescriptorRef <-> NSFontDescriptor
-    UIFont *result = [UIFont fontWithDescriptor:(__bridge NSFontDescriptor *)desc size:pointSize];
+    UIFont *result = [UIFont fontWithDescriptor:(__bridge id)desc size:pointSize];
     CFRelease(desc);
     if (result) return result;
 
