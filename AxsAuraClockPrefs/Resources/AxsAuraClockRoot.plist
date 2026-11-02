@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>title</key><string>AuraClock</string>
+    <key>items</key>
+    <array>
+        <dict>
+            <key>cell</key><string>PSGroupCell</string>
+            <key>label</key><string>开关</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSSwitchCell</string>
+            <key>label</key><string>启用插件</string>
+            <key>key</key><string>enabled</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><true/>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSSwitchCell</string>
+            <key>label</key><string>隐藏系统时间</string>
+            <key>key</key><string>hideNativeTime</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><true/>
+        </dict>
+
+        <dict>
+            <key>cell</key><string>PSGroupCell</string>
+            <key>label</key><string>可变字体轴</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>字体粗细 (wght)</string>
+            <key>key</key><string>fontWeight</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>400</real>
+            <key>min</key><real>1</real>
+            <key>max</key><real>1000</real>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>字体宽度 (wdth)</string>
+            <key>key</key><string>fontWidth</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>100</real>
+            <key>min</key><real>60</real>
+            <key>max</key><real>100</real>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>字体高度 (HGHT)</string>
+            <key>key</key><string>fontHeight</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>100</real>
+            <key>min</key><real>100</real>
+            <key>max</key><real>500</real>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>柔和度 (SOFT)</string>
+            <key>key</key><string>fontSoftness</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>70</real>
+            <key>min</key><real>0</real>
+            <key>max</key><real>100</real>
+        </dict>
+
+        <dict>
+            <key>cell</key><string>PSGroupCell</string>
+            <key>label</key><string>显示效果</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>大小倍率</string>
+            <key>key</key><string>fontScale</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>1.0</real>
+            <key>min</key><real>0.5</real>
+            <key>max</key><real>2.0</real>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>模糊强度</string>
+            <key>key</key><string>blurIntensity</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>50</real>
+            <key>min</key><real>0</real>
+            <key>max</key><real>100</real>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>label</key><string>染色颜色 (Hex)</string>
+            <key>key</key><string>tintColor</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><string>#FFFFFF</string>
+        </dict>
+
+        <dict>
+            <key>cell</key><string>PSGroupCell</string>
+            <key>label</key><string>位置微调</string>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>垂直偏移</string>
+            <key>key</key><string>vertOffset</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>0</real>
+            <key>min</key><real>-100</real>
+            <key>max</key><real>200</real>
+        </dict>
+        <dict>
+            <key>cell</key><string>PSTitleValueCell</string>
+            <key>cellClass</key><string>AxsAuraClockSliderCell</string>
+            <key>label</key><string>水平偏移</string>
+            <key>key</key><string>horizOffset</string>
+            <key>defaults</key><string>com.axs.auraclock</string>
+            <key>default</key><real>0</real>
+            <key>min</key><real>-200</real>
+            <key>max</key><real>200</real>
+        </dict>
+    </array>
+</dict>
+</plist>

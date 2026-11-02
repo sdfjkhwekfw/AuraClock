@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "name": "AuraClock",
+  "id": "auraclock",
+  "display_name": "AuraClock",
+  "class_prefix": "AxsAuraClock",
+  "symbol_prefix": "axs_auraclock",
+  "package": "com.axs.auraclock",
+  "bundle": "com.apple.springboard",
+  "sdk_version": "16.5",
+  "minimum_ios": "17.0",
+  "preferences": true,
+  "slider": true,
+  "github_actions": true
+}
