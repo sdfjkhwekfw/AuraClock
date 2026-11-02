@@ -155,10 +155,15 @@ static UIFont *variationFont(CGFloat pointSize, CGFloat wght, CGFloat wdth, CGFl
     CFRelease(desc);
     if (!ct) return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
 
-    // iOS 13+ 可直接用 +[UIFont fontWithCTFont:]
-    UIFont *result = [UIFont fontWithCTFont:ct];
+    // 通过 CGFont 桥接 CTFont -> UIFont（保留 variation axes）
+    CGFontRef cgFont = CTFontCopyGraphicsFont(ct, NULL);
     CFRelease(ct);
-    return result ?: [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
+    if (cgFont) {
+        UIFont *result = [UIFont fontWithCGFont:cgFont size:pointSize];
+        CGFontRelease(cgFont);
+        if (result) return result;
+    }
+    return [UIFont systemFontOfSize:pointSize weight:UIFontWeightRegular];
 }
 
 // ===================== 全局视图状态 =====================
