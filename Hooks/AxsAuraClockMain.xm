@@ -141,7 +141,6 @@ static NSMutableSet *axs_auraclock_collectWindows(void) {
 }
 
 static UIView *axs_auraclock_findAnchor(void) {
-    CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
     // 遍历所有窗口找 CoverSheet 窗口
     for (UIWindow *win in axs_auraclock_collectWindows()) {
         if (![NSStringFromClass([win class]) containsString:@"CoverSheet"]) continue;
@@ -248,7 +247,6 @@ static void axs_auraclock_applyStyles(void) {
         UIColor *tint = axs_auraclock_color([cfg axs_auraclock_valueForKey:@"tintColor" defaultValue:@"#FFFFFF"]);
 
         CGFloat screenW = [UIScreen mainScreen].bounds.size.width;
-        CGFloat screenH = [UIScreen mainScreen].bounds.size.height;
         CGFloat baseSize = screenW * 0.22 * scale;
 
         UIFont *clockFont = axs_auraclock_variationFont(baseSize, wght, wdth, hght, soft);
