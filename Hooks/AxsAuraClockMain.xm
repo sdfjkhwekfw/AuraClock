@@ -212,12 +212,16 @@ static NSArray *axs_auraclock_superviewChain(UIView *label) {
 
 static UIView *axs_auraclock_commonAncestor(NSArray *chains) {
     if (chains.count == 0) return nil;
-    if (chains.count == 1) return chains[0].firstObject;
+    if (chains.count == 1) {
+        NSArray *first = (NSArray *)chains[0];
+        return first.firstObject;
+    }
     NSUInteger minLen = NSNotFound;
     for (NSArray *c in chains) minLen = MIN(minLen, c.count);
     UIView *common = nil;
     for (NSUInteger i = 0; i < minLen; i++) {
-        UIView *ref = chains[0][i];
+        NSArray *first = (NSArray *)chains[0];
+        UIView *ref = first[i];
         BOOL same = YES;
         for (NSArray *c in chains) { if (c[i] != ref) { same = NO; break; } }
         if (!same) break;
